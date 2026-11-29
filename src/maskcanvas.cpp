@@ -2,19 +2,20 @@
 
 #include <QPainter>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QRadialGradient>
-#include <QPainterPath>
-#include <QtMath>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QDebug>
+#include <algorithm>
 
-static const double kMaskOnlyThreshold = 0.99;
-
-MaskCanvas::MaskCanvas(QWidget *parent)
-	: QWidget(parent)
+MaskCanvas::MaskCanvas(QWidget *parent) : QWidget(parent)
 {
-	setAttribute(Qt::WA_OpaquePaintEvent, true);
+    setAttribute(Qt::WA_OpaquePaintEvent, true);
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
 	setAutoFillBackground(false);
 	setMinimumSize(200, 200);
-	setMouseTracking(true);
 }
 
 void MaskCanvas::setBaseImage(const QImage &img)
@@ -46,7 +47,7 @@ void MaskCanvas::setMaskImage(const QImage &mask)
 	update();
 }
 
-void MaskCanvas::setBrushRadius(int inner, int outer)
+void MaskCanvas::setBrushRadii(int inner, int outer)
 {
 	m_rInner = std::max(0, inner);
 	m_rOuter = std::max(m_rInner + 1, outer);
@@ -58,10 +59,33 @@ void MaskCanvas::setEraser(bool eraser)
 	m_eraser = eraser;
 }
 
+void MaskCanvas::setBrushGray(int gray)
+{
+	m_brushGray = std::clamp(gray, 0, 255);
+}
+
+void MaskCanvas::setEraserGray(int gray)
+{
+	m_eraserGray = std::clamp(gray, 0, 255);
+}
+
 void MaskCanvas::setOpacity(double opacity)
 {
 	m_opacity = std::clamp(opacity, 0.0, 1.0);
 	update();
+}
+
+void MaskCanvas::fillMask(int gray)
+{
+    if (m_maskImage.isNull()) return;
+    m_maskImage.fill(std::clamp(gray, 0, 255));
+    update();
+    emit maskChanged();
+}
+
+void MaskCanvas::clearMask()
+{
+    fillMask(0);
 }
 
 void MaskCanvas::paintEvent(QPaintEvent *)
@@ -100,18 +124,14 @@ void MaskCanvas::drawBrushStamp(const QPointF &center)
 
 	const double rOut = m_rOuter;
 	const double ratio = std::clamp(double(m_rInner) / rOut, 0.0, 1.0);
+	const int target = m_eraser ? m_eraserGray : m_brushGray;
+	const QColor baseColor(target, target, target);
+	const QColor edgeColor = m_eraser ? QColor(255, 255, 255) : QColor(0, 0, 0);
 
-	QRadialGradient grad(center, rOut);
-	if (m_eraser) {
-		grad.setColorAt(0.0, Qt::black);
-		grad.setColorAt(ratio, Qt::black);
-		grad.setColorAt(1.0, Qt::white);
-	}
-	else {
-		grad.setColorAt(0.0, Qt::white);
-		grad.setColorAt(ratio, Qt::white);
-		grad.setColorAt(1.0, Qt::black);
-	}
+    QRadialGradient grad(center, rOut);
+    grad.setColorAt(0.0, baseColor);
+    grad.setColorAt(ratio, baseColor);
+    grad.setColorAt(1.0, edgeColor);
 
 	p.setPen(Qt::NoPen);
 	p.setBrush(grad);
@@ -128,6 +148,12 @@ QSize MaskCanvas::sizeHint() const
 
 void MaskCanvas::mousePressEvent(QMouseEvent *e)
 {
+	if (e->button() == Qt::RightButton) {
+		m_panning = true;
+		m_lastPos = e->pos();
+		setCursor(Qt::ClosedHandCursor);
+		return;
+	}
 	if (e->button() != Qt::LeftButton || m_baseImage.isNull())
 		return;
 	m_drawing = true;
@@ -141,6 +167,19 @@ void MaskCanvas::mouseMoveEvent(QMouseEvent *e)
 {
 	m_cursorPos = e->pos();
 	m_cursorInside = true;
+
+	if (m_panning && (e->buttons() & Qt::RightButton)) {
+		// pan the scroll area: convert delta to scrollbar values
+		if (auto *area = qobject_cast<QScrollArea*>(parentWidget())) {
+			const QPoint delta = (e->pos() - m_lastPos).toPoint();
+			area->horizontalScrollBar()->setValue(
+				area->horizontalScrollBar()->value() - delta.x());
+			area->verticalScrollBar()->setValue(
+				area->verticalScrollBar()->value() - delta.y());
+		}
+		m_lastPos = e->pos();
+		return;
+	}
 
 	if (m_drawing && (e->buttons() & Qt::LeftButton) && !m_maskImage.isNull()) {
 		const QPointF cur = e->pos();
@@ -163,6 +202,11 @@ void MaskCanvas::mouseMoveEvent(QMouseEvent *e)
 
 void MaskCanvas::mouseReleaseEvent(QMouseEvent *e)
 {
+	if (e->button() == Qt::RightButton) {
+		m_panning = false;
+		unsetCursor();
+		return;
+	}
 	if (e->button() == Qt::LeftButton)
 		m_drawing = false;
 }
@@ -175,8 +219,49 @@ void MaskCanvas::leaveEvent(QEvent *e)
 	QWidget::leaveEvent(e);
 }
 
+void MaskCanvas::wheelEvent(QWheelEvent *e)
+{
+	const int delta = (e->angleDelta().y() > 0) ? 5 : -5;
+	qDebug() << delta;
 
+	if (!(e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier))) {
+		// proportional scaling of both
+		const double factor = (delta > 0) ? 1.1 : 1.0 / 1.1;
+		int newInner = std::max(0, int(std::round(m_rInner * factor)));
+		int newOuter = std::max(newInner + 1, int(std::round(m_rOuter * factor)));
+		m_rInner = newInner;
+		m_rOuter = newOuter;
+		emit brushRadiiChanged(m_rInner, m_rOuter);
+		e->accept();
+		update();
+		return;
+	}
+	if (e->modifiers() & Qt::ShiftModifier) {
+		// outer only, >= inner+1
+		int newOuter = std::max(m_rInner + 1, m_rOuter + delta);
+		m_rOuter = newOuter;
+		emit brushRadiiChanged(m_rInner, m_rOuter);
+		e->accept();
+		update();
+		return;
+	}
+	if (e->modifiers() & Qt::ControlModifier) {
+		// inner only, < outer
+		int newInner = std::max(0, m_rInner + delta);
+		if (newInner >= m_rOuter) newInner = m_rOuter - 1;
+		m_rInner = newInner;
+		emit brushRadiiChanged(m_rInner, m_rOuter);
+		e->accept();
+		update();
+		return;
+	}
+	e->ignore();
+}
 
+int MaskCanvas::activeGray() const
+{
+	return m_eraser ? m_eraserGray : m_brushGray;
+}
 
 
 

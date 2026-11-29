@@ -114,6 +114,7 @@ void GenerateWorker::startNextRequest()
 	if (useImg2Img) {
 		endpoint += "/sdapi/v1/img2img"; 
 
+		// reference image
 		const QString initB64 = fileToBase64(m_running.task.params.initImagePath);
 		if (initB64.isEmpty()) {
 			// ошибка: не удалось прочитать файл
@@ -126,12 +127,19 @@ void GenerateWorker::startNextRequest()
 		body["init_images"] = QJsonArray{ initB64 };
 		body["denoising_strength"] = m_running.task.params.strength;
 
+		// mask
 		if (!m_running.task.params.maskImagePath.isEmpty()) {
 			const QString maskB64 = fileToBase64(m_running.task.params.maskImagePath);
 			if (!maskB64.isEmpty())
 				body["mask"] = maskB64;
-			// если маска не читается — молча идём без неё, или логируем предупреждение
 		}
+		else if (!m_running.task.params.maskInMemory.isNull()) {
+			QByteArray bytes;
+			QBuffer buf(&bytes);
+			buf.open(QIODevice::WriteOnly);
+			m_running.task.params.maskInMemory.save(&buf, "PNG");
+			body["mask"] = QString::fromLatin1(bytes.toBase64());
+		}	
 	}
 	else {
 		endpoint += "/sdapi/v1/txt2img";
@@ -253,7 +261,10 @@ void GenerateWorker::saveSdp(const QString &basePath) const
 	out << "mode: " << (p.initImagePath.isEmpty() ? "txt2img" : "img2img") << "\n";
 	if (!p.initImagePath.isEmpty()) {
 		out << "initImage: " << p.initImagePath << "\n";
-		out << "maskImage: " << p.maskImagePath << "\n";
+		if (!p.maskImagePath.isEmpty())
+			out << "maskImage: " << p.maskImagePath << "\n";
+		else if (!p.maskInMemory.isNull())
+			out << "maskImage: <in memory>\n";
 		out << "strength: " << p.strength << "\n";
 	}
 }

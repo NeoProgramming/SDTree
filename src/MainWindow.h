@@ -38,6 +38,7 @@ private slots:
 	void onQueueEmpty();
 	void openMaskEditor();
 private:
+	void updateMaskField();
 	bool fileReadable(const QString &path) const;
 	bool validateParams(const GenerationParams &p, QString *errorOut) const;
 	void setupCentralLayout();
@@ -50,6 +51,8 @@ private:
 	void readParamsInto(GenerationParams &p) const;  // снять значения с виджетов
 
 	Settings m_settings;
+	QImage m_maskImage;
+	QString m_maskPath;
 
 	PromptPanel *m_posPanel = nullptr;
 	PromptPanel *m_negPanel = nullptr;

@@ -95,7 +95,18 @@ void MainWindow::readParamsInto(GenerationParams &p) const
 	p.cfgScale = m_cfgSpin->value();
 
 	p.initImagePath = m_initEdit->text().trimmed();
-	p.maskImagePath = m_maskEdit->text().trimmed();
+	if (!m_maskImage.isNull()) {
+		p.maskImagePath = QString();          // not a file path
+		p.maskInMemory = m_maskImage;
+	}
+	else if (!m_maskPath.isEmpty()) {
+		p.maskImagePath = m_maskPath;
+		p.maskInMemory = QImage();
+	}
+	else {
+		p.maskImagePath = QString();
+		p.maskInMemory = QImage();
+	}
 	p.strength = m_strengthSpin->value();
 }
 
@@ -209,11 +220,14 @@ QGroupBox *MainWindow::buildImg2ImgGroup()
 	});
 
 	connect(m_maskBrowseBtn, &QPushButton::clicked, this, [this]() {
-		const QString f = QFileDialog::getOpenFileName(
-			this, "Select mask image", QString(),
-			"Images (*.png *.jpg *.jpeg *.bmp *.webp)");
-		if (!f.isEmpty())
-			m_maskEdit->setText(f);
+		const QString path = QFileDialog::getOpenFileName(
+			this, "Select mask", QString(), "PNG image (*.png)");
+		if (path.isEmpty()) return;
+		QImage m(path);
+		if (m.isNull()) { /* warn */ return; }
+		m_maskImage = m.convertToFormat(QImage::Format_Grayscale8);
+		m_maskPath = path;
+		updateMaskField();
 	});
 
 
@@ -232,6 +246,19 @@ QGroupBox *MainWindow::buildImg2ImgGroup()
 	updateMaskEnabled();
 
 	return box;
+}
+
+void MainWindow::updateMaskField()
+{
+	if (!m_maskImage.isNull()) {
+		m_maskEdit->setText("<in memory>");
+	}
+	else if (!m_maskPath.isEmpty()) {
+		m_maskEdit->setText(m_maskPath);
+	}
+	else {
+		m_maskEdit->clear();
+	}
 }
 
 bool MainWindow::fileReadable(const QString &path) const
@@ -414,6 +441,37 @@ void MainWindow::setupCentralLayout()
 
 void MainWindow::openMaskEditor()
 {
+	const QString initPath = m_initEdit->text().trimmed();
+	if (initPath.isEmpty()) return;
+
+	QImage base(initPath);
+	if (base.isNull()) { /* warn */ return; }
+
+	QImage mask = m_maskImage;
+	if (mask.isNull() && !m_maskPath.isEmpty())
+		mask.load(m_maskPath);
+	if (!mask.isNull() && mask.size() != base.size())
+		mask = QImage();
+
+	// suggested path: <init_dir>/<init_basename>.mask.png
+	const QFileInfo fi(initPath);
+	const QString suggested = fi.dir().filePath(
+		fi.completeBaseName() + ".mask.png");
+
+	if (!m_maskDialog) {
+		m_maskDialog = new MaskEditorDialog(this);
+		connect(m_maskDialog, &MaskEditorDialog::maskSaved,
+			this, [this](const QImage &m, const QString &path) {
+			m_maskImage = m;
+			m_maskPath = path;   // empty = in-memory
+			updateMaskField();
+		});
+	}
+	m_maskDialog->loadImages(base, mask, suggested);
+	m_maskDialog->show();
+	m_maskDialog->raise();
+	m_maskDialog->activateWindow();
+	/*
 	const QString refPath = m_initEdit->text().trimmed();
 	if (refPath.isEmpty()) {
 		QMessageBox::warning(this, "No reference image",
@@ -454,5 +512,5 @@ void MainWindow::openMaskEditor()
 	m_maskDialog->loadImages(ref, existingMask);
 	m_maskDialog->show();
 	m_maskDialog->raise();
-	m_maskDialog->activateWindow();
+	m_maskDialog->activateWindow();*/
 }

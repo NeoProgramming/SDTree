@@ -11,6 +11,7 @@ struct GenerationParams {
 	double cfgScale = 7.0;
 	QString initImagePath;   // пусто = txt2img
 	QString maskImagePath;   // пусто = без маски (только для img2img)
+	QImage  maskInMemory;    // used when maskImagePath is empty or "<in memory>"
 	double  strength = 0.75; // denoising_strength для img2img
 };
 
