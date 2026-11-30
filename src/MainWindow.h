@@ -83,4 +83,8 @@ private:
 	QPushButton    *m_maskBrowseBtn = nullptr;
 	QDoubleSpinBox *m_strengthSpin = nullptr;
 	QPushButton    *m_editMaskBtn = nullptr;
+
+	// gui
+	QFont m_fontTree;
+	QFont m_fontEdit;
 };

@@ -15,7 +15,8 @@ public:
 
     QString composeText() const;
     QString title() const { return m_title; }
-
+	void setTreeFont(const QFont &font);
+	void setEditFont(const QFont &font);
 public slots:
     void insertFromClipboard();
     void addNode();	// default: sibling after current / child of root if root selected

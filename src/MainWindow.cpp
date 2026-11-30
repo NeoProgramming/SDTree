@@ -32,7 +32,10 @@ MainWindow::MainWindow(QWidget *parent)
 
 	m_settings.loadSettings();
 
+	
+
 	setupCentralLayout();
+	
 	
 	setWindowTitle("SD GUI");
 	resize(1100, 700);
@@ -437,6 +440,17 @@ void MainWindow::setupCentralLayout()
 	mainSplitter->setSizes({ 700, 350 });
 
 	setCentralWidget(mainSplitter);
+
+	if (!m_settings.treeFontName.isEmpty() && m_settings.treeFontSize > 0) {
+		m_fontTree = QFont(m_settings.treeFontName, m_settings.treeFontSize);
+		m_posPanel->setTreeFont(m_fontTree);
+		m_negPanel->setTreeFont(m_fontTree);
+	}
+	if (!m_settings.editFontName.isEmpty() && m_settings.editFontSize > 0) {
+		m_fontEdit = QFont(m_settings.editFontName, m_settings.editFontSize);
+		m_posPanel->setEditFont(m_fontEdit);
+		m_negPanel->setEditFont(m_fontEdit);
+	}
 }
 
 void MainWindow::openMaskEditor()

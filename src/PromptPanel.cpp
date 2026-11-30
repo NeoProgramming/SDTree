@@ -302,3 +302,14 @@ void PromptPanel::removeCurrentNode()
 	selectNode(parent);
 	emit textChanged();
 }
+
+void PromptPanel::setTreeFont(const QFont &font)
+{
+	m_tree->setFont(font);
+}
+
+void PromptPanel::setEditFont(const QFont &font)
+{
+	m_view->setFont(font);
+}
+

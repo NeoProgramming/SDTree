@@ -13,7 +13,13 @@
 	X(serverBase,   QString, "http://127.0.0.1:1234")\
 	X(initImagePath,QString, "")\
 	X(maskImagePath,QString, "")\
-	X(strength,		double,  0.5)
+	X(strength,		double,  0.5)\
+	X(treeFontName, QString, "Consolas")\
+	X(treeFontSize, int, 12)\
+	X(editFontName, QString, "Consolas")\
+	X(editFontSize, int, 14)\
+	X(serverPath,   QString, "")
+
 struct Settings
 {
 	void loadSettings();
