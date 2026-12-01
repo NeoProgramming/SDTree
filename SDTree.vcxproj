@@ -93,7 +93,6 @@
     <ClCompile Include="src\maskededitordialog.cpp" />
     <ClCompile Include="src\PromptPanel.cpp" />
     <ClCompile Include="src\Settings.cpp" />
-    <QtRcc Include="MainWindow.qrc" />
     <QtMoc Include="src/MainWindow.h" />
     <ClCompile Include="src/MainWindow.cpp" />
     <ClCompile Include="src/main.cpp" />
@@ -107,6 +106,9 @@
     <QtMoc Include="src\maskcanvas.h" />
     <QtMoc Include="src\maskededitordialog.h" />
     <ClInclude Include="src\Settings.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <QtRcc Include="SDTree.qrc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">

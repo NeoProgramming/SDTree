@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="icons/">
+		<file>res/ins-child.png</file> 
+		<file>res/ins-next.png</file> 
+		<file>res/paste.png</file> 
+		<file>res/remove.png</file> 
+    </qresource>
+</RCC>

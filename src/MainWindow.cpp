@@ -123,6 +123,7 @@ QGroupBox *MainWindow::buildParamsGroup()
 	m_repeatSpin = new QSpinBox(box);
 	m_repeatSpin->setRange(1, 999);
 	m_repeatSpin->setToolTip("How many images should be generated with this prompt?");
+	m_repeatSpin->setFixedWidth(50);
 	grid->addWidget(m_repeatSpin, 0, 1);
 
 	// --- baseSeed ---
@@ -130,6 +131,7 @@ QGroupBox *MainWindow::buildParamsGroup()
 	m_baseSeedSpin = new QSpinBox(box);
 	m_baseSeedSpin->setRange(-1, INT_MAX);
 	m_baseSeedSpin->setToolTip("-1: random seed for each image");
+	m_baseSeedSpin->setFixedWidth(50);
 	grid->addWidget(m_baseSeedSpin, 1, 1);
 
 	// --- seedDelta ---
@@ -137,6 +139,7 @@ QGroupBox *MainWindow::buildParamsGroup()
 	m_deltaSpin = new QSpinBox(box);
 	m_deltaSpin->setRange(-1000000, 1000000);
 	m_deltaSpin->setToolTip("0: same seed; 1: +1 for each image");
+	m_deltaSpin->setFixedWidth(50);
 	grid->addWidget(m_deltaSpin, 2, 1);
 
 	// --- width / height ---
@@ -144,18 +147,21 @@ QGroupBox *MainWindow::buildParamsGroup()
 	m_widthSpin = new QSpinBox(box);
 	m_widthSpin->setRange(64, 4096);
 	m_widthSpin->setSingleStep(8);
+	m_widthSpin->setFixedWidth(50);
 	grid->addWidget(m_widthSpin, 3, 1);
 
 	grid->addWidget(new QLabel("Height:"), 4, 0);
 	m_heightSpin = new QSpinBox(box);
 	m_heightSpin->setRange(64, 4096);
 	m_heightSpin->setSingleStep(8);
+	m_heightSpin->setFixedWidth(50);
 	grid->addWidget(m_heightSpin, 4, 1);
 
 	// --- steps ---
 	grid->addWidget(new QLabel("Steps:"), 5, 0);
 	m_stepsSpin = new QSpinBox(box);
 	m_stepsSpin->setRange(1, 150);
+	m_stepsSpin->setFixedWidth(50);
 	grid->addWidget(m_stepsSpin, 5, 1);
 
 	// --- cfgScale ---
@@ -164,6 +170,7 @@ QGroupBox *MainWindow::buildParamsGroup()
 	m_cfgSpin->setRange(1.0, 30.0);
 	m_cfgSpin->setDecimals(1);
 	m_cfgSpin->setSingleStep(0.5);
+	m_cfgSpin->setFixedWidth(50);
 	grid->addWidget(m_cfgSpin, 6, 1);
 
 	grid->setColumnStretch(1, 1);

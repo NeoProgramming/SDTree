@@ -10,6 +10,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QSignalBlocker>
+#include <QMessageBox>
 #include <functional>
 
 PromptPanel::PromptPanel(const QString &title, QWidget *parent)
@@ -18,20 +19,22 @@ PromptPanel::PromptPanel(const QString &title, QWidget *parent)
 {
 	// --- toolbar ---
 	m_toolbar = new QToolBar(this);
-	m_toolbar->setIconSize(QSize(16, 16));
-	m_toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+	m_toolbar->setIconSize(QSize(20, 20));
+	//m_toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+	m_toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
-	m_actPaste = m_toolbar->addAction("Insert text");
+
+	m_actPaste = m_toolbar->addAction(QIcon(":/icons/res/paste.png"), "Paste text");
 	m_actPaste->setToolTip("Insert clipboard text into the current node");
 	connect(m_actPaste, &QAction::triggered, this, &PromptPanel::insertFromClipboard);
 
-	m_actAdd = m_toolbar->addAction("Add node");
+	m_actAdd = m_toolbar->addAction(QIcon(":/icons/res/ins-next.png"), "Add node");
 	connect(m_actAdd, &QAction::triggered, this, &PromptPanel::addNode);
 
-	m_actAddCh = m_toolbar->addAction("Add child node");
+	m_actAddCh = m_toolbar->addAction(QIcon(":/icons/res/ins-child.png"), "Add child node");
 	connect(m_actAddCh, &QAction::triggered, this, &PromptPanel::addChildNode);
 
-	m_actDel = m_toolbar->addAction("Remove node");
+	m_actDel = m_toolbar->addAction(QIcon(":/icons/res/remove.png"), "Remove node");
 	connect(m_actDel, &QAction::triggered, this, &PromptPanel::removeCurrentNode);
 
 	// --- tree ---
@@ -78,6 +81,31 @@ PromptPanel::PromptPanel(const QString &title, QWidget *parent)
 	m_currentNode = firstLeaf;
 	m_tree->setCurrentItem(firstLeaf);
 	selectNode(firstLeaf);
+
+	auto style = QStringLiteral(R"(
+    QToolButton {
+        background: #e4e0d8;
+        border-top: 2px solid #ffffff;
+        border-left: 2px solid #ffffff;
+        border-bottom: 2px solid #404040;
+        border-right: 2px solid #404040;
+        padding: 1px;
+        margin: 0px;
+    }
+    QToolButton:hover { 
+        background: #d0dce4; 
+    }
+    QToolButton:pressed {
+        border-top: 2px solid #404040;
+        border-left: 2px solid #404040;
+        border-bottom: 2px solid #ffffff;
+        border-right: 2px solid #ffffff;
+        padding-top: 3px; padding-left: 3px;
+        padding-bottom: 1px; padding-right: 1px;
+    }
+	)");
+	m_toolbar->setStyleSheet(style);
+
 }
 
 QTreeWidgetItem *PromptPanel::createLeaf(QTreeWidgetItem *parent,
@@ -294,6 +322,15 @@ void PromptPanel::removeCurrentNode()
 		return;
 	QTreeWidgetItem *parent = m_currentNode->parent();
 	if (!parent)
+		return;
+	QMessageBox::StandardButton reply = QMessageBox::question(
+		this,
+		tr("Confirm Delete"),
+		tr("Are you sure you want to delete node?"),
+		QMessageBox::Yes | QMessageBox::No,
+		QMessageBox::No
+	);
+	if (reply != QMessageBox::Yes)
 		return;
 
 	delete m_currentNode;
