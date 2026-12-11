@@ -53,3 +53,4 @@ release
 /*.user
 *.bak
 *.lnk
+/profiles.json

@@ -42,13 +42,14 @@ MainWindow::MainWindow(QWidget *parent)
 	loadProfiles();	
 
 	setupCentralLayout();
-	
+	createMenus();
 	
 	setWindowTitle("SD GUI");
 	resize(1100, 700);
 
 	initWidgetsFromDefaults();
 	
+	populateProfileCombo();
 
 	// ---- воркер в отдельном потоке ----
 	m_worker = new GenerateWorker({ m_settings.serverBase, m_settings.outPath }); // без parent, переедет в поток
@@ -568,11 +569,13 @@ void MainWindow::createMenus()
 
 void MainWindow::updateServerActions()
 {
-	const bool running = m_serverProcess
-		&& m_serverProcess->state() != QProcess::NotRunning;
-	m_launchAct->setEnabled(!running);
-	m_stopAct->setEnabled(running);
-	m_profileCombo->setEnabled(!running);   // нельзя менять профиль на лету
+	// Если процесс есть и он НЕ остановлен (Running или Starting)
+	bool isActive = (m_serverProcess != nullptr) &&
+		(m_serverProcess->state() != QProcess::NotRunning);
+
+	if (m_launchAct) m_launchAct->setEnabled(!isActive);
+	if (m_stopAct)   m_stopAct->setEnabled(isActive);
+	if (m_profileCombo) m_profileCombo->setEnabled(!isActive);
 }
 
 void MainWindow::launchServer()
@@ -583,11 +586,37 @@ void MainWindow::launchServer()
 	const LaunchProfile &p = currentProfile();
 
 	m_serverProcess = new QProcess(this);
-	m_serverProcess->setProgram(p.program);
-	m_serverProcess->setArguments(p.arguments);
 
+	// Собираем полную команду для сервера в одну строку
+	// Важно: пути с пробелами нужно взять в кавычки
+	QString fullCommand = QString("%1").arg(p.program);
+	for (const QString &arg : p.arguments) {
+		fullCommand += " " + arg;
+	}
+
+	// Запускаем через cmd: start открывает новое окно, /k оставляет его после завершения
+	m_serverProcess->setProgram("cmd.exe");
+	m_serverProcess->setArguments({
+		"/c", "start",
+		"SD Server Console", // Заголовок окна
+		"cmd", "/k", fullCommand
+		});
+
+
+//	m_serverProcess->setProgram(p.program);
+//	m_serverProcess->setArguments(p.arguments);
 	// перенаправляем вывод в лог (если есть QPlainTextEdit для лога)
-	m_serverProcess->setProcessChannelMode(QProcess::MergedChannels);
+//	m_serverProcess->setProcessChannelMode(QProcess::MergedChannels);
+
+	// В launchServer() после создания m_serverProcess:
+	connect(m_serverProcess, &QProcess::started, this, [this]() {
+		// Процесс реально запустился
+		updateServerActions();
+	});
+	connect(m_serverProcess, &QProcess::stateChanged, this, [this](QProcess::ProcessState state) {
+		// Обновляем при любом изменении состояния
+		updateServerActions();
+	});
 	connect(m_serverProcess, &QProcess::readyRead, this, [this]() {
 		const QByteArray data = m_serverProcess->readAll();
 		// m_logView->appendPlainText(QString::fromLocal8Bit(data));
@@ -606,7 +635,6 @@ void MainWindow::launchServer()
 	});
 
 	m_serverProcess->start();
-	updateServerActions();
 }
 
 void MainWindow::stopServer()
@@ -630,18 +658,23 @@ const LaunchProfile &MainWindow::currentProfile() const
 void MainWindow::loadProfiles()
 {
 	QFile file("profiles.json");
-	if (!file.open(QIODevice::ReadOnly)) return;
+	if (!file.open(QIODevice::ReadOnly)) 
+		return;
 
 	QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-	if (!doc.isArray()) return;
+	if (!doc.isArray()) 
+		return;
 
 	m_profiles.clear();
 	for (const QJsonValue &v : doc.array()) {
-		if (!v.isObject()) continue;
+		if (!v.isObject()) 
+			continue;
 		QJsonObject obj = v.toObject();
 		LaunchProfile p;
 		p.name = obj["name"].toString();
 		p.program = obj["program"].toString();
+		if (p.program.isEmpty())
+			p.program = m_settings.serverPath;
 		for (const QJsonValue &a : obj["arguments"].toArray())
 			p.arguments << a.toString();
 		m_profiles.append(p);
