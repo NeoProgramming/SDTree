@@ -105,6 +105,7 @@
     <QtMoc Include="src\PromptPanel.h" />
     <QtMoc Include="src\maskcanvas.h" />
     <QtMoc Include="src\maskededitordialog.h" />
+    <ClInclude Include="src\profile.h" />
     <ClInclude Include="src\Settings.h" />
   </ItemGroup>
   <ItemGroup>

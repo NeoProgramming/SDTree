@@ -19,6 +19,14 @@
 #include <QGridLayout>
 #include <QLineEdit>
 #include <QFileDialog>
+#include <QMenu>
+#include <QMenuBar>
+#include <QProcess>
+#include <QComboBox>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QJsonValue>
 #include <climits>
 
 #include "PromptPanel.h"
@@ -31,8 +39,7 @@ MainWindow::MainWindow(QWidget *parent)
 	qRegisterMetaType<GenerationTask>("GenerationTask");
 
 	m_settings.loadSettings();
-
-	
+	loadProfiles();	
 
 	setupCentralLayout();
 	
@@ -117,6 +124,8 @@ QGroupBox *MainWindow::buildParamsGroup()
 {
 	auto *box = new QGroupBox("Generation parameters", this);
 	auto *grid = new QGridLayout(box);
+
+	
 
 	// --- repeatCount ---
 	grid->addWidget(new QLabel("Repeats:"), 0, 0);
@@ -422,6 +431,11 @@ void MainWindow::setupCentralLayout()
 	auto *rightWidget = new QWidget(this);
 	auto *rightLayout = new QVBoxLayout(rightWidget);
 
+	// models
+	m_profileCombo = new QComboBox(this);
+	rightLayout->addWidget(new QLabel("Server profile:", rightWidget));
+	rightLayout->addWidget(m_profileCombo);
+
 	rightLayout->addWidget(buildParamsGroup());          // settings group
 	rightLayout->addWidget(buildImg2ImgGroup());
 
@@ -535,3 +549,109 @@ void MainWindow::openMaskEditor()
 	m_maskDialog->raise();
 	m_maskDialog->activateWindow();*/
 }
+
+// mainwindow.cpp
+void MainWindow::createMenus()
+{
+	QMenu *serverMenu = menuBar()->addMenu("Server");
+
+	m_launchAct = new QAction("Launch", this);
+	m_stopAct = new QAction("Stop", this);
+	m_stopAct->setEnabled(false);
+
+	connect(m_launchAct, &QAction::triggered, this, &MainWindow::launchServer);
+	connect(m_stopAct, &QAction::triggered, this, &MainWindow::stopServer);
+
+	serverMenu->addAction(m_launchAct);
+	serverMenu->addAction(m_stopAct);
+}
+
+void MainWindow::updateServerActions()
+{
+	const bool running = m_serverProcess
+		&& m_serverProcess->state() != QProcess::NotRunning;
+	m_launchAct->setEnabled(!running);
+	m_stopAct->setEnabled(running);
+	m_profileCombo->setEnabled(!running);   // нельзя менять профиль на лету
+}
+
+void MainWindow::launchServer()
+{
+	if (m_serverProcess) return;   // уже запущен
+	if (m_profileCombo->currentIndex() < 0) return;
+
+	const LaunchProfile &p = currentProfile();
+
+	m_serverProcess = new QProcess(this);
+	m_serverProcess->setProgram(p.program);
+	m_serverProcess->setArguments(p.arguments);
+
+	// перенаправляем вывод в лог (если есть QPlainTextEdit для лога)
+	m_serverProcess->setProcessChannelMode(QProcess::MergedChannels);
+	connect(m_serverProcess, &QProcess::readyRead, this, [this]() {
+		const QByteArray data = m_serverProcess->readAll();
+		// m_logView->appendPlainText(QString::fromLocal8Bit(data));
+	});
+
+	connect(m_serverProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+		this, [this](int, QProcess::ExitStatus) {
+		m_serverProcess->deleteLater();
+		m_serverProcess = nullptr;
+		updateServerActions();
+	});
+
+	connect(m_serverProcess, &QProcess::errorOccurred,
+		this, [this](QProcess::ProcessError) {
+		// показать ошибку
+	});
+
+	m_serverProcess->start();
+	updateServerActions();
+}
+
+void MainWindow::stopServer()
+{
+	if (!m_serverProcess) return;
+
+	m_serverProcess->terminate();
+	if (!m_serverProcess->waitForFinished(3000)) {
+		m_serverProcess->kill();
+		m_serverProcess->waitForFinished(1000);
+	}
+}
+
+// получение выбранного профиля
+const LaunchProfile &MainWindow::currentProfile() const
+{
+	return m_profiles.at(m_profileCombo->currentIndex());
+}
+
+// mainwindow.cpp
+void MainWindow::loadProfiles()
+{
+	QFile file("profiles.json");
+	if (!file.open(QIODevice::ReadOnly)) return;
+
+	QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+	if (!doc.isArray()) return;
+
+	m_profiles.clear();
+	for (const QJsonValue &v : doc.array()) {
+		if (!v.isObject()) continue;
+		QJsonObject obj = v.toObject();
+		LaunchProfile p;
+		p.name = obj["name"].toString();
+		p.program = obj["program"].toString();
+		for (const QJsonValue &a : obj["arguments"].toArray())
+			p.arguments << a.toString();
+		m_profiles.append(p);
+	}
+}
+
+void MainWindow::populateProfileCombo()
+{
+	m_profileCombo->clear();
+	for (const auto &p : m_profiles)
+		m_profileCombo->addItem(p.name);
+}
+

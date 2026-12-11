@@ -4,6 +4,7 @@
 #include <QThread>
 #include "generation.h"
 #include "Settings.h"
+#include "profile.h"
 
 class QTreeWidget;
 class QPlainTextEdit;
@@ -17,6 +18,8 @@ class QGroupBox;
 class PromptPanel;
 class MaskEditorDialog;
 class QLineEdit;
+class QProcess;
+class QComboBox;
 
 class MainWindow : public QMainWindow
 {
@@ -38,10 +41,17 @@ private slots:
 	void onQueueEmpty();
 	void openMaskEditor();
 private:
+	void createMenus();
+	void launchServer();
+	void stopServer();
+	void updateServerActions();
 	void updateMaskField();
 	bool fileReadable(const QString &path) const;
 	bool validateParams(const GenerationParams &p, QString *errorOut) const;
 	void setupCentralLayout();
+	const LaunchProfile &currentProfile() const;
+	void loadProfiles();
+	void populateProfileCombo();
 	
 	QGroupBox *buildParamsGroup();
 	QGroupBox *buildImg2ImgGroup();
@@ -66,6 +76,12 @@ private:
 
 	QThread m_workerThread;
 	GenerateWorker *m_worker;
+
+	QProcess *m_serverProcess = nullptr;
+	QComboBox *m_profileCombo = nullptr;
+	QAction *m_launchAct = nullptr;
+	QAction *m_stopAct = nullptr;
+	QVector<LaunchProfile> m_profiles;
 
 	// main params
 	QSpinBox *m_repeatSpin = nullptr;

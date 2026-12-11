@@ -56,7 +56,7 @@ void MaskEditorDialog::buildUi()
     m_outerSlider->setRange(1, 512);
     m_outerSlider->setValue(100);
 
-    auto *radiiBox = new QGroupBox("Brush radius", this);
+    auto *radiiBox = new QGroupBox("Brush profile", this);
     auto *radiiForm = new QFormLayout(radiiBox);
     radiiForm->addRow("Inner:", m_innerSpin);
     radiiForm->addRow("Inner slider:", m_innerSlider);
@@ -73,8 +73,6 @@ void MaskEditorDialog::buildUi()
     sizeLayout->addWidget(m_sizeSlider);
 
 	// --- brush/eraser radiobuttons ---
-//	auto *colorBox = new QGroupBox("Brush color", this);
-//	auto *colorLayout = new QVBoxLayout(colorBox);
     m_brushRadio = new QRadioButton("Brush", this);
     m_eraserRadio = new QRadioButton("Eraser", this);
     m_brushRadio->setChecked(true);
@@ -120,7 +118,7 @@ void MaskEditorDialog::buildUi()
     m_opacityLabel = new QLabel("50%", this);
     m_opacityLabel->setMinimumWidth(40);
     auto *opacityRow = new QHBoxLayout();
-    opacityRow->addWidget(new QLabel("Mask opacity:", this));
+    opacityRow->addWidget(new QLabel("Image/Mask switch:", this));
     opacityRow->addWidget(m_opacitySlider, 1);
     opacityRow->addWidget(m_opacityLabel);
 
