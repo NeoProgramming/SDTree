@@ -44,6 +44,8 @@ PromptPanel::PromptPanel(const QString &title, QWidget *parent)
 	m_tree = new QTreeWidget(this);
 	m_tree->setHeaderLabel(title);
 	m_tree->setColumnCount(1);
+	m_tree->setHeaderHidden(true);
+	m_tree->setRootIsDecorated(false);
 	connect(m_tree, &QTreeWidget::itemClicked,
 		this, &PromptPanel::onTreeItemClicked);
 	connect(m_tree, &QTreeWidget::itemChanged,
