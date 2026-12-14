@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 #include <QThread>
+#include <QJsonObject>
 #include "generation.h"
 #include "Settings.h"
 #include "profile.h"
@@ -27,6 +28,7 @@ class MainWindow : public QMainWindow
 public:
 	explicit MainWindow(QWidget *parent = nullptr);
 	~MainWindow() override;
+	void openImageForEditing(const QString &path);
 
 signals:
 	// этот сигнал посылаем сами себе из обработчика кнопки
@@ -34,14 +36,26 @@ signals:
 
 protected:
 	void closeEvent(QCloseEvent *e) override;
+	void dragEnterEvent(QDragEnterEvent *e) override;
+	void dropEvent(QDropEvent *e) override;
 
 private slots:
-
 	void onGenerateClicked();
 	void onQueueEmpty();
 	void openMaskEditor();
+	void newProject();
+	void openProject();
+	bool saveProject();
+	bool saveProjectAs();
+	void loadProject(const QString &path);
+	void markProjectModified();
+
 private:
 	void createMenus();
+	void createProjectMenu();
+	void updateProjectActions();
+	QJsonObject projectToJson() const;
+	void projectFromJson(const QJsonObject &obj);
 	void launchServer();
 	void stopServer();
 	void updateServerActions();
@@ -99,6 +113,11 @@ private:
 	QPushButton    *m_maskBrowseBtn = nullptr;
 	QDoubleSpinBox *m_strengthSpin = nullptr;
 	QPushButton    *m_editMaskBtn = nullptr;
+
+	QString m_currentProjectPath;
+	bool    m_projectModified = false;
+	QAction *m_saveAct = nullptr;
+	QAction *m_saveAsAct = nullptr;
 
 	// gui
 	QFont m_fontTree;

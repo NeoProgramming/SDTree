@@ -27,10 +27,23 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
+#include <QAction>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QCloseEvent>
 #include <climits>
 
 #include "PromptPanel.h"
 #include "maskededitordialog.h"
+
+static const char kProjectFilter[] = "SD Tree project (*.sdtree);;JSON (*.json)";
 
 MainWindow::MainWindow(QWidget *parent)
 	: QMainWindow(parent)
@@ -43,6 +56,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 	setupCentralLayout();
 	createMenus();
+	createProjectMenu();
 	
 	setWindowTitle("SD GUI");
 	resize(1100, 700);
@@ -50,6 +64,26 @@ MainWindow::MainWindow(QWidget *parent)
 	initWidgetsFromDefaults();
 	
 	populateProfileCombo();
+
+	setAcceptDrops(true);
+
+	// initial project
+	if (!m_settings.lastProjectPath.isEmpty()
+		&& QFile::exists(m_settings.lastProjectPath)) {
+		loadProject(m_settings.lastProjectPath);
+	}
+	updateProjectActions();
+
+
+	connect(m_posPanel, &PromptPanel::textChanged,
+		this, &MainWindow::markProjectModified);
+	connect(m_negPanel, &PromptPanel::textChanged,
+		this, &MainWindow::markProjectModified);
+
+	connect(m_posPanel, &PromptPanel::nodeRenamed,
+		this, &MainWindow::markProjectModified);
+	connect(m_negPanel, &PromptPanel::nodeRenamed,
+		this, &MainWindow::markProjectModified);
 
 	// ---- воркер в отдельном потоке ----
 	m_worker = new GenerateWorker({ m_settings.serverBase, m_settings.outPath }); // без parent, переедет в поток
@@ -403,6 +437,23 @@ void MainWindow::collectDefaultsFromWidgets()
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
+	if (m_projectModified) {
+		const auto btn = QMessageBox::question(
+			this, "Unsaved changes",
+			"Project has unsaved changes. Save before closing?",
+			QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+		if (btn == QMessageBox::Cancel) {
+			e->ignore();
+			return;
+		}
+		if (btn == QMessageBox::Save) {
+			if (!saveProject()) {
+				e->ignore();
+				return;
+			}
+		}
+	}
+
 	m_workerThread.quit();
 	m_workerThread.wait();
 
@@ -688,3 +739,209 @@ void MainWindow::populateProfileCombo()
 		m_profileCombo->addItem(p.name);
 }
 
+void MainWindow::openImageForEditing(const QString &path)
+{
+	QFileInfo fi(path);
+	if (!fi.exists() || !fi.isFile()) {
+		QMessageBox::warning(this, "Open image",
+			"File not found:\n" + path);
+		return;
+	}
+	m_initEdit->setText(fi.absoluteFilePath());
+	// опционально: сразу открыть редактор маски
+	// m_maskEditBtn->click();
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *e)
+{
+	if (e->mimeData()->hasUrls()) {
+		const QList<QUrl> urls = e->mimeData()->urls();
+		if (!urls.isEmpty()) {
+			const QString path = urls.first().toLocalFile();
+			const QString suffix = QFileInfo(path).suffix().toLower();
+			static const QStringList allowed = {
+				"png", "jpg", "jpeg", "bmp", "webp"
+			};
+			if (allowed.contains(suffix)) {
+				e->acceptProposedAction();
+				return;
+			}
+		}
+	}
+	e->ignore();
+}
+
+void MainWindow::dropEvent(QDropEvent *e)
+{
+	if (!e->mimeData()->hasUrls())
+		return;
+	const QList<QUrl> urls = e->mimeData()->urls();
+	if (urls.isEmpty())
+		return;
+
+	const QString path = urls.first().toLocalFile();
+	if (path.isEmpty())
+		return;
+
+	m_initEdit->setText(path);
+	e->acceptProposedAction();
+}
+
+void MainWindow::createProjectMenu()
+{
+	QMenu *projectMenu = menuBar()->addMenu("Project");
+
+	QAction *newAct = projectMenu->addAction("New");
+	connect(newAct, &QAction::triggered, this, &MainWindow::newProject);
+
+	QAction *openAct = projectMenu->addAction("Open...");
+	connect(openAct, &QAction::triggered, this, &MainWindow::openProject);
+
+	m_saveAct = projectMenu->addAction("Save");
+	connect(m_saveAct, &QAction::triggered, this, [this]() { saveProject(); });
+
+	m_saveAsAct = projectMenu->addAction("Save As...");
+	connect(m_saveAsAct, &QAction::triggered, this, [this]() { saveProjectAs(); });
+
+	projectMenu->addSeparator();
+
+	QAction *quitAct = projectMenu->addAction("Quit");
+	connect(quitAct, &QAction::triggered, this, &QWidget::close);
+}
+
+QJsonObject MainWindow::projectToJson() const
+{
+	QJsonObject root;
+	root["version"] = 1;
+	root["positive"] = m_posPanel->toJson();
+	root["negative"] = m_negPanel->toJson();
+	return root;
+}
+
+void MainWindow::projectFromJson(const QJsonObject &root)
+{
+	const int version = root.value("version").toInt(1);
+	if (version != 1) {
+		QMessageBox::warning(this, "Project",
+			QString("Unknown project version: %1").arg(version));
+		return;
+	}
+	
+	const QSignalBlocker b1(m_posPanel);
+	const QSignalBlocker b2(m_negPanel);
+
+	m_posPanel->fromJson(root.value("positive").toObject());
+	m_negPanel->fromJson(root.value("negative").toObject());
+	m_projectModified = false;
+}
+
+void MainWindow::markProjectModified()
+{
+	if (!m_projectModified) {
+		m_projectModified = true;
+		updateProjectActions();
+	}
+}
+
+void MainWindow::updateProjectActions()
+{
+	if (m_saveAct)
+		m_saveAct->setEnabled(m_projectModified);
+	setWindowModified(m_projectModified);
+	QString title = "SD GUI";
+	if (!m_currentProjectPath.isEmpty())
+		title = QFileInfo(m_currentProjectPath).fileName() + " - " + title;
+	setWindowTitle(title + (m_projectModified ? " [*]" : ""));
+}
+
+void MainWindow::newProject()
+{
+	if (m_projectModified) {
+		const auto btn = QMessageBox::question(
+			this, "Unsaved changes",
+			"Discard unsaved changes?",
+			QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+		if (btn == QMessageBox::Cancel) return;
+		if (btn == QMessageBox::Save && !saveProject()) return;
+	}
+	m_posPanel->fromJson(QJsonObject());   // resets to empty root
+	m_negPanel->fromJson(QJsonObject());
+	m_currentProjectPath.clear();
+	m_projectModified = false;
+	m_settings.lastProjectPath.clear();
+	m_settings.saveSettings();
+	updateProjectActions();
+}
+
+void MainWindow::openProject()
+{
+	if (m_projectModified) {
+		const auto btn = QMessageBox::question(
+			this, "Unsaved changes",
+			"Save current project before opening another?",
+			QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+		if (btn == QMessageBox::Cancel) return;
+		if (btn == QMessageBox::Save && !saveProject()) return;
+	}
+	const QString path = QFileDialog::getOpenFileName(
+		this, "Open project", QString(), kProjectFilter);
+	if (path.isEmpty()) return;
+	loadProject(path);
+}
+
+bool MainWindow::saveProject()
+{
+	if (m_currentProjectPath.isEmpty())
+		return saveProjectAs();
+	QFile f(m_currentProjectPath);
+	if (!f.open(QIODevice::WriteOnly)) {
+		QMessageBox::warning(this, "Save error",
+			"Cannot write file:\n" + m_currentProjectPath);
+		return false;
+	}
+	f.write(QJsonDocument(projectToJson()).toJson(QJsonDocument::Indented));
+	f.close();
+
+	m_projectModified = false;
+	m_settings.lastProjectPath = m_currentProjectPath;
+	m_settings.saveSettings();
+	updateProjectActions();
+	return true;
+}
+
+bool MainWindow::saveProjectAs()
+{
+	QString path = QFileDialog::getSaveFileName(
+		this, "Save project", m_currentProjectPath, kProjectFilter);
+	if (path.isEmpty()) return false;
+	if (!path.endsWith(".sdtree", Qt::CaseInsensitive) &&
+		!path.endsWith(".json", Qt::CaseInsensitive)) {
+		path += ".sdtree";
+	}
+	m_currentProjectPath = path;
+	return saveProject();
+}
+
+void MainWindow::loadProject(const QString &path)
+{
+	QFile f(path);
+	if (!f.open(QIODevice::ReadOnly)) {
+		QMessageBox::warning(this, "Open error",
+			"Cannot read file:\n" + path);
+		return;
+	}
+	QJsonParseError err;
+	const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+	f.close();
+	if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+		QMessageBox::warning(this, "Open error",
+			"Invalid project JSON: " + err.errorString());
+		return;
+	}
+
+	projectFromJson(doc.object());
+	m_currentProjectPath = path;
+	m_settings.lastProjectPath = path;
+	m_settings.saveSettings();
+	updateProjectActions();
+}

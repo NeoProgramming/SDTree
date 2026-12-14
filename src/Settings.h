@@ -18,7 +18,8 @@
 	X(treeFontSize, int, 12)\
 	X(editFontName, QString, "Consolas")\
 	X(editFontSize, int, 14)\
-	X(serverPath,   QString, "")
+	X(serverPath,   QString, "")\
+	X(lastProjectPath, QString, "")
 
 struct Settings
 {

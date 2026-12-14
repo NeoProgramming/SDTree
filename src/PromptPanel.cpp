@@ -11,6 +11,9 @@
 #include <QGuiApplication>
 #include <QSignalBlocker>
 #include <QMessageBox>
+#include <QJsonArray>
+#include <QUuid>
+#include <QDebug>
 #include <functional>
 
 PromptPanel::PromptPanel(const QString &title, QWidget *parent)
@@ -45,6 +48,11 @@ PromptPanel::PromptPanel(const QString &title, QWidget *parent)
 		this, &PromptPanel::onTreeItemClicked);
 	connect(m_tree, &QTreeWidget::itemChanged,
 		this, &PromptPanel::onItemChanged);
+
+	connect(m_tree, &QTreeWidget::itemChanged,
+		this, [](QTreeWidgetItem *it, int col) {
+		qDebug() << "itemChanged" << (it ? it->text(0) : "null") << col;
+	});
 
 	// --- view ---
 	m_view = new QPlainTextEdit(this);
@@ -115,10 +123,12 @@ QTreeWidgetItem *PromptPanel::createLeaf(QTreeWidgetItem *parent,
 {
 	auto *item = new QTreeWidgetItem();
 	item->setText(0, name);
-	item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+	item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
 	item->setCheckState(0, Qt::Checked);
 	item->setData(0, Qt::UserRole, name);
 	item->setData(0, Qt::UserRole + 1, value);
+	item->setData(0, Qt::UserRole + 2,
+		QUuid::createUuid().toString(QUuid::WithoutBraces));
 
 	if (index < 0 || index >= parent->childCount())
 		parent->addChild(item);
@@ -160,13 +170,26 @@ void PromptPanel::onItemChanged(QTreeWidgetItem *item, int column)
 {
 	if (column != 0)
 		return;
+	if (m_updatingTree)
+		return;
+	
 	// checkbox or label change -> if root is currently shown, refresh composition
 	if (isRoot(m_currentNode)) {
 		refreshComposedView();
 		emit textChanged();
 	}
-	else if (item == m_currentNode) {
+	else { //if (item == m_currentNode) {
 		// name of current leaf changed; nothing to do for view text
+		// --- rename detection ---
+		// The displayed text is item->text(0). For leaves, UserRole stores the
+		// canonical name used by the project format. If they differ, the user
+		// renamed the node.
+		const QVariant storedName = item->data(0, Qt::UserRole);
+		if (storedName.isValid() && storedName.toString() != item->text(0)) {
+			item->setData(0, Qt::UserRole, item->text(0));
+			emit nodeRenamed();
+			return;
+		}
 	}
 }
 
@@ -350,3 +373,103 @@ void PromptPanel::setEditFont(const QFont &font)
 	m_view->setFont(font);
 }
 
+QJsonObject PromptPanel::nodeToJson(QTreeWidgetItem *item)
+{
+	QJsonObject obj;
+	obj["id"] = item->data(0, Qt::UserRole + 2).toString();
+	obj["name"] = item->text(0);
+
+	const QVariant text = item->data(0, Qt::UserRole + 1);
+	if (text.isValid())
+		obj["text"] = text.toString();
+
+	obj["checked"] = (item->checkState(0) == Qt::Checked);
+	obj["expanded"] = item->isExpanded();
+
+	QJsonArray children;
+	for (int i = 0; i < item->childCount(); ++i)
+		children.append(nodeToJson(item->child(i)));
+	obj["children"] = children;
+
+	return obj;
+}
+
+QJsonObject PromptPanel::toJson() const
+{
+	// The panel root is not serialized as a regular node; we serialize
+	// its children array so that loading can rebuild the root itself.
+	QJsonObject root;
+	root["name"] = m_root->text(0);
+	root["checked"] = (m_root->checkState(0) == Qt::Checked);
+
+	QJsonArray children;
+	for (int i = 0; i < m_root->childCount(); ++i)
+		children.append(nodeToJson(m_root->child(i)));
+	root["children"] = children;
+
+	return root;
+}
+
+QTreeWidgetItem *PromptPanel::nodeFromJson(QTreeWidgetItem *parent,
+	const QJsonObject &obj)
+{
+	auto *item = new QTreeWidgetItem(parent);
+	item->setText(0, obj["name"].toString());
+	item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
+
+	const bool hasText = obj.contains("text");
+	if (hasText)
+		item->setData(0, Qt::UserRole + 1, obj["text"].toString());
+
+	// meta: name is stored in UserRole so addNode/insert logic keeps working
+	item->setData(0, Qt::UserRole, obj["name"].toString());
+	item->setData(0, Qt::UserRole + 2, obj["id"].toString());
+
+	item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+	item->setCheckState(0, obj["checked"].toBool(true)
+		? Qt::Checked : Qt::Unchecked);
+
+	const QJsonArray children = obj["children"].toArray();
+	for (const QJsonValue &v : children) {
+		if (v.isObject())
+			nodeFromJson(item, v.toObject());
+	}
+
+	item->setExpanded(obj["expanded"].toBool(false));
+	return item;
+}
+
+void PromptPanel::fromJson(const QJsonObject &obj)
+{
+	m_updatingTree = true;
+
+	// wipe current tree (but keep the QTreeWidget object)
+	while (m_root->childCount() > 0)
+		delete m_root->takeChild(0);
+
+	m_root->setText(0, obj.value("name").toString(m_title));
+	m_root->setCheckState(0, obj.value("checked").toBool(true)
+		? Qt::Checked : Qt::Unchecked);
+
+	const QJsonArray children = obj["children"].toArray();
+	for (const QJsonValue &v : children) {
+		if (v.isObject())
+			nodeFromJson(m_root, v.toObject());
+	}
+
+	m_root->setExpanded(true);
+
+	// update current node & view
+	if (m_root->childCount() > 0) {
+		m_currentNode = m_root->child(0);
+		m_tree->setCurrentItem(m_currentNode);
+		selectNode(m_currentNode);
+	}
+	else {
+		m_currentNode = m_root;
+		m_tree->setCurrentItem(m_root);
+		selectNode(m_root);
+	}
+	m_updatingTree = false;
+	emit textChanged();
+}
