@@ -223,7 +223,6 @@ QString PromptPanel::composeText() const
             const QString s = text.toString().trimmed();
             if (!s.isEmpty())
                 parts << s;
-            return;
         }
         for (int i = 0; i < item->childCount(); ++i)
             walk(item->child(i));
@@ -321,10 +320,7 @@ void PromptPanel::addNode()
 		parent->setExpanded(true);
 	}
 
-	m_tree->setCurrentItem(newItem);
-	m_currentNode = newItem;
-	selectNode(newItem);
-	emit textChanged();
+	finalizeNewNode(newItem);
 }
 
 void PromptPanel::addChildNode()
@@ -335,10 +331,22 @@ void PromptPanel::addChildNode()
 	QTreeWidgetItem *newItem = createLeaf(m_currentNode, "text", "", 0);  // first child
 	m_currentNode->setExpanded(true);
 
+	finalizeNewNode(newItem);
+}
+
+void PromptPanel::finalizeNewNode(QTreeWidgetItem *newItem)
+{
+	if (!newItem)
+		return;
+
 	m_tree->setCurrentItem(newItem);
 	m_currentNode = newItem;
 	selectNode(newItem);
 	emit textChanged();
+
+	m_tree->scrollToItem(newItem);
+	m_tree->setFocus(Qt::OtherFocusReason);
+	m_tree->editItem(newItem, 0);
 }
 
 void PromptPanel::removeCurrentNode()

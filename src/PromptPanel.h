@@ -41,6 +41,7 @@ private:
                                 const QString &name,
                                 const QString &value,
 								int index = -1);
+	void finalizeNewNode(QTreeWidgetItem *newItem);
 	bool isRoot(QTreeWidgetItem *item) const;
 	void selectNode(QTreeWidgetItem *item);
 	void refreshComposedView();
