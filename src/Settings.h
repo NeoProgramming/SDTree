@@ -23,7 +23,8 @@
 	X(outFormat,    QString, "png")\
 	X(outQuality,   int, 90)\
 	X(saveMdp,      bool, true)\
-	X(saveMetadata, bool, true)
+	X(saveMetadata, bool, true)\
+	X(filePrefix,   QString, "")
 
 struct Settings
 {

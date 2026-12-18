@@ -468,6 +468,7 @@ void MainWindow::initWidgetsFromDefaults()
 	m_qualitySpin->setValue(m_settings.outQuality);
 	m_saveSdpCheck->setChecked(m_settings.saveMdp);
 	m_saveMetaCheck->setChecked(m_settings.saveMetadata);
+	m_prefixEdit->setText(m_settings.filePrefix);
 
 	m_initEdit->setText(m_settings.initImagePath);
 	m_maskEdit->setText(m_settings.maskImagePath);
@@ -488,6 +489,7 @@ void MainWindow::collectDefaultsFromWidgets()
 	m_settings.outQuality = m_qualitySpin->value();
 	m_settings.saveMdp = m_saveSdpCheck->isChecked();
 	m_settings.saveMetadata = m_saveMetaCheck->isChecked();
+	m_settings.filePrefix = m_prefixEdit->text();
 }
 
 void MainWindow::closeEvent(QCloseEvent *e)

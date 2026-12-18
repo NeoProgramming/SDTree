@@ -47,14 +47,14 @@ QString GenerateWorker::makeBaseName() const
 	return base;
 }
 
-QString GenerateWorker::makeOutputPath(int index) const
+QString GenerateWorker::makeOutputPath(int index, const QString &ext) const
 {
 	// m_running.outputBase — уже зафиксирован в processNext(),
 	// здесь только добавляем номер в серии
 	if (index < 0) {
-		return m_running.outputBase + ".png";
+		return m_running.outputBase + "." + ext;
 	}
-	return QString("%1.%2.png").arg(m_running.outputBase).arg(index);
+	return QString("%1.%2.%3").arg(m_running.outputBase).arg(index).arg(ext);
 }
 
 
@@ -110,7 +110,9 @@ void GenerateWorker::startNextRequest()
 	// вычисляем сид
 	m_running.currentSeed = computeSeedForIndex(m_running.currentIndex);
 
-	QJsonObject body;
+	QJsonObject body;	
+
+	// Формируем JSON для нативных параметров sd.cpp
 	body["prompt"] = m_running.task.posPrompt;
 	body["negative_prompt"] = m_running.task.negPrompt;
 	body["width"] = m_running.task.params.width;
@@ -119,6 +121,8 @@ void GenerateWorker::startNextRequest()
 	body["cfg_scale"] = m_running.task.params.cfgScale;
 	body["seed"] = m_running.currentSeed;
 	body["batch_size"] = 1;
+
+	// это не поддерживается, приходится пересохранять вручную
 	body["output_format"] = m_running.task.params.outputFormat == "jpg" ? "jpeg" : "png";
 	if (m_running.task.params.outputFormat == "jpg")
 		body["output_compression"] = m_running.task.params.outputQuality;
@@ -182,7 +186,7 @@ qint64 GenerateWorker::computeSeedForIndex(int index) const
 }
 
 // прием ответа с сервера, 
-void GenerateWorker::handleReply(QNetworkReply *reply) 
+void GenerateWorker::handleReply(QNetworkReply *reply)
 {
 	if (reply->error() != QNetworkReply::NoError) {
 		emit taskFinished(m_running.task.taskId, false, reply->errorString());
@@ -218,21 +222,32 @@ void GenerateWorker::handleReply(QNetworkReply *reply)
 	}
 
 	// 
-	const QString path = makeOutputPath(m_running.task.params.repeatCount > 1 ? m_running.currentIndex : -1);
-	QFile f(path);
-	if (!f.open(QIODevice::WriteOnly) ||
-		f.write(QByteArray::fromBase64(images.at(0).toString().toUtf8())) < 0) {
-		emit taskFinished(m_running.task.taskId, false, "ошибка записи файла");
+	const QString ext = m_running.task.params.outputFormat;
+	const QString path = makeOutputPath(m_running.task.params.repeatCount > 1 ? m_running.currentIndex : -1, ext);
+	bool ok = false;
+
+	if (ext == "jpg") {
+		QImage image;
+		if (image.loadFromData(QByteArray::fromBase64(images.at(0).toString().toUtf8()))) {
+			ok = image.save(path, "JPG", m_running.task.params.outputQuality);
+		}
+	}
+	else {
+		QFile f(path);
+		if (f.open(QIODevice::WriteOnly) && f.write(QByteArray::fromBase64(images.at(0).toString().toUtf8())) >= 0) {
+			ok = true;
+		}
+		f.close();
+	}
+	
+	if (!ok) {
+		emit taskFinished(m_running.task.taskId, false, "file write error");
 		m_hasRunning = false;
 		processNext();
 		return;
 	}
-	f.close();
-
-	
 
 	emit imageSaved(m_running.task.taskId, path, usedSeed);
-
 	++m_running.currentIndex;
 	emit taskStarted(m_running.task.taskId, m_running.currentIndex,
 		m_running.task.params.repeatCount);
@@ -263,6 +278,8 @@ void GenerateWorker::saveSdp(const QString &basePath) const
 		return;
 	const auto &p = m_running.task.params;
 	QTextStream out(&f);
+	if(!p.comment.isEmpty())
+		out << "comment: " << p.comment << "\n";
 	out << "positive: " << m_running.task.posPrompt << "\n";
 	out << "negative: " << m_running.task.negPrompt << "\n";
 	out << "width: " << p.width << "\n";

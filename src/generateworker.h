@@ -52,7 +52,7 @@ private:
 	void startNextRequest();
 	void handleReply(QNetworkReply *reply);
 	QString makeBaseName() const;	
-    QString makeOutputPath(int index) const;
+    QString makeOutputPath(int index, const QString &ext) const;
 	qint64 computeSeedForIndex(int index) const;
 
 	QString fileToBase64(const QString &path) const;
