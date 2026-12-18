@@ -13,6 +13,13 @@ struct GenerationParams {
 	QString maskImagePath;   // пусто = без маски (только для img2img)
 	QImage  maskInMemory;    // used when maskImagePath is empty or "<in memory>"
 	double  strength = 0.75; // denoising_strength для img2img
+	
+	QString comment;
+	QString filePrefix;
+	QString outputFormat = "png";   // "png" | "jpg"
+	int outputQuality = 90;         // 0..100, only for jpg
+	bool saveSdp = true;
+	bool saveMetadata = true;
 };
 
 // generationtask.h

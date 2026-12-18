@@ -5,6 +5,9 @@
 #include <QBuffer>
 #include <QTimer>
 #include <QTextStream>
+#include <QRegularExpression>
+#include <QImageWriter>
+
 
 GenerateWorker::GenerateWorker(const WorkerConfig &cfg, QObject *parent)
     : QObject(parent)
@@ -23,8 +26,16 @@ GenerateWorker::~GenerateWorker()
 
 QString GenerateWorker::makeBaseName() const
 {
+	QString prefix = m_running.task.params.filePrefix.trimmed();
+	// sanitize: forbidden chars on Windows
+	prefix.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
+	prefix.replace(QRegularExpression(R"(\s+)"), "_");
+	if (prefix.length() > 64)
+		prefix = prefix.left(64);
+
 	const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss_zzz");
-	QString base = QDir(m_cfg.outPath).filePath(stamp);
+	QString prefstamp = prefix.isEmpty() ? stamp : (prefix + "_" + stamp);
+	QString base = QDir(m_cfg.outPath).filePath(prefstamp);	
 
 	// Защита от затирания: если base уже занят sdp или .0.png,
 	// добавляем суффикс _1, _2, ...
@@ -108,6 +119,9 @@ void GenerateWorker::startNextRequest()
 	body["cfg_scale"] = m_running.task.params.cfgScale;
 	body["seed"] = m_running.currentSeed;
 	body["batch_size"] = 1;
+	body["output_format"] = m_running.task.params.outputFormat == "jpg" ? "jpeg" : "png";
+	if (m_running.task.params.outputFormat == "jpg")
+		body["output_compression"] = m_running.task.params.outputQuality;
 
 	QString endpoint = m_cfg.serverBase;
 
@@ -267,6 +281,66 @@ void GenerateWorker::saveSdp(const QString &basePath) const
 			out << "maskImage: <in memory>\n";
 		out << "strength: " << p.strength << "\n";
 	}
+}
+
+static QByteArray buildMetaString(const GenerationTask &task)
+{
+	QByteArray meta;
+	meta += "positive: " + task.posPrompt.toUtf8() + "\n";
+	meta += "negative: " + task.negPrompt.toUtf8() + "\n";
+	// ... параметры ...
+	if (!task.params.comment.isEmpty())
+		meta += "comment: " + task.params.comment.toUtf8() + "\n";
+	return meta;
+}
+
+void GenerateWorker::saveWithMetadata(const QImage &img,
+	const QString &path,
+	const GenerationTask &task,
+	bool saveSdp,
+	bool saveMeta)
+{/*
+	const QString fmt = task.params.outputFormat == "jpg" ? "jpeg" : "png";
+	const QByteArray meta = buildMetaString(task);
+
+	if (fmt == "png") {
+		QImageWriter writer(path, "png");
+		if (saveMeta) {
+			writer.setText("parameters", QString::fromUtf8(meta));
+			if (!task.params.comment.isEmpty())
+				writer.setText("Description", task.params.comment);
+		}
+		if (task.params.outputFormat == "jpg") // unreachable, but safe
+			writer.setQuality(task.params.outputQuality);
+		writer.write(img);
+	}
+	else {
+		// JPEG: QImageWriter cannot embed text; save image, then patch EXIF
+		img.save(path, "JPEG", task.params.outputQuality);
+
+		if (saveMeta) {
+			QExifImageHeader exif;
+			exif.loadFromJpeg(path);   // preserve existing EXIF if any
+
+			// UserComment: 8-byte encoding header + UTF-8/ASCII payload
+			QByteArray payload = meta;
+			QByteArray userComment;
+			userComment.append("ASCII\0\0\0", 8);   // ASCII header
+			userComment.append(payload);
+			exif.setValue(QExifImageHeader::UserComment,
+				QExifValue(userComment));
+
+			if (!task.params.comment.isEmpty()) {
+				exif.setValue(QExifImageHeader::ImageDescription,
+					QExifValue(task.params.comment));
+			}
+			exif.saveToJpeg(path);
+		}
+	}
+
+	if (saveSdp)
+		writeSdp(path, task);   // your existing .sdp writer
+*/
 }
 
 

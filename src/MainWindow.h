@@ -21,6 +21,7 @@ class MaskEditorDialog;
 class QLineEdit;
 class QProcess;
 class QComboBox;
+class QCheckBox;
 
 class MainWindow : public QMainWindow
 {
@@ -67,6 +68,7 @@ private:
 	void loadProfiles();
 	void populateProfileCombo();
 	
+	QGroupBox *buildOutputGroup();
 	QGroupBox *buildParamsGroup();
 	QGroupBox *buildImg2ImgGroup();
 	
@@ -122,4 +124,11 @@ private:
 	// gui
 	QFont m_fontTree;
 	QFont m_fontEdit;
+
+	QLineEdit   *m_commentEdit = nullptr;
+	QLineEdit   *m_prefixEdit = nullptr;
+	QComboBox   *m_formatCombo = nullptr;
+	QSpinBox    *m_qualitySpin = nullptr;
+	QCheckBox   *m_saveSdpCheck = nullptr;
+	QCheckBox   *m_saveMetaCheck = nullptr;
 };

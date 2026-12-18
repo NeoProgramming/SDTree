@@ -56,4 +56,5 @@ private:
 	qint64 computeSeedForIndex(int index) const;
 
 	QString fileToBase64(const QString &path) const;
+	void saveWithMetadata(const QImage &img, const QString &path, const GenerationTask &task, bool saveSdp, bool saveMeta);
 };

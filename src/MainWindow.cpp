@@ -38,6 +38,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QCloseEvent>
+#include <QCheckBox>
 #include <climits>
 
 #include "PromptPanel.h"
@@ -139,6 +140,13 @@ void MainWindow::readParamsInto(GenerationParams &p) const
 	p.steps = m_stepsSpin->value();
 	p.cfgScale = m_cfgSpin->value();
 
+	p.comment = m_commentEdit->text().trimmed();
+	p.filePrefix = m_prefixEdit->text().trimmed();
+	p.outputFormat = m_formatCombo->currentText();
+	p.outputQuality = m_qualitySpin->value();
+	p.saveSdp = m_saveSdpCheck->isChecked();
+	p.saveMetadata = m_saveMetaCheck->isChecked();
+
 	p.initImagePath = m_initEdit->text().trimmed();
 	if (!m_maskImage.isNull()) {
 		p.maskImagePath = QString();          // not a file path
@@ -155,12 +163,49 @@ void MainWindow::readParamsInto(GenerationParams &p) const
 	p.strength = m_strengthSpin->value();
 }
 
+QGroupBox *MainWindow::buildOutputGroup()
+{
+	auto *outBox = new QGroupBox("Output", this);
+	auto *outForm = new QFormLayout(outBox);
+
+	m_commentEdit = new QLineEdit(outBox);
+	m_commentEdit->setPlaceholderText("(optional description)");
+	outForm->addRow("Comment:", m_commentEdit);
+
+	m_prefixEdit = new QLineEdit(outBox);
+	m_prefixEdit->setPlaceholderText("(optional file prefix)");
+	outForm->addRow("File prefix:", m_prefixEdit);
+
+	m_formatCombo = new QComboBox(outBox);
+	m_formatCombo->addItems({ "png", "jpg" });
+	outForm->addRow("Format:", m_formatCombo);
+
+	m_qualitySpin = new QSpinBox(outBox);
+	m_qualitySpin->setRange(1, 100);
+	m_qualitySpin->setValue(90);
+	m_qualitySpin->setEnabled(false);
+	outForm->addRow("JPG quality:", m_qualitySpin);
+
+	m_saveSdpCheck = new QCheckBox("Save .sdp", outBox);
+	m_saveSdpCheck->setChecked(true);
+	outForm->addRow(m_saveSdpCheck);
+
+	m_saveMetaCheck = new QCheckBox("Save to metadata", outBox);
+	m_saveMetaCheck->setChecked(true);
+	outForm->addRow(m_saveMetaCheck);
+
+	connect(m_formatCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+		this, [this](int) {
+		m_qualitySpin->setEnabled(m_formatCombo->currentText() == "jpg");
+	});
+
+	return outBox;
+}
+
 QGroupBox *MainWindow::buildParamsGroup()
 {
 	auto *box = new QGroupBox("Generation parameters", this);
 	auto *grid = new QGridLayout(box);
-
-	
 
 	// --- repeatCount ---
 	grid->addWidget(new QLabel("Repeats:"), 0, 0);
@@ -419,6 +464,11 @@ void MainWindow::initWidgetsFromDefaults()
 	m_stepsSpin->setValue(m_settings.steps);
 	m_cfgSpin->setValue(m_settings.cfgScale);
 
+	m_formatCombo->setCurrentText(m_settings.outFormat);
+	m_qualitySpin->setValue(m_settings.outQuality);
+	m_saveSdpCheck->setChecked(m_settings.saveMdp);
+	m_saveMetaCheck->setChecked(m_settings.saveMetadata);
+
 	m_initEdit->setText(m_settings.initImagePath);
 	m_maskEdit->setText(m_settings.maskImagePath);
 	m_strengthSpin->setValue(m_settings.strength);
@@ -433,6 +483,11 @@ void MainWindow::collectDefaultsFromWidgets()
 	m_settings.height = m_heightSpin->value();
 	m_settings.steps = m_stepsSpin->value();
 	m_settings.cfgScale = m_cfgSpin->value();
+
+	m_settings.outFormat = m_formatCombo->currentText();
+	m_settings.outQuality = m_qualitySpin->value();
+	m_settings.saveMdp = m_saveSdpCheck->isChecked();
+	m_settings.saveMetadata = m_saveMetaCheck->isChecked();
 }
 
 void MainWindow::closeEvent(QCloseEvent *e)
@@ -488,7 +543,8 @@ void MainWindow::setupCentralLayout()
 	rightLayout->addWidget(new QLabel("Server profile:", rightWidget));
 	rightLayout->addWidget(m_profileCombo);
 
-	rightLayout->addWidget(buildParamsGroup());          // settings group
+	rightLayout->addWidget(buildOutputGroup());
+	rightLayout->addWidget(buildParamsGroup());
 	rightLayout->addWidget(buildImg2ImgGroup());
 
 	m_generateBtn = new QPushButton("Generate", rightWidget);
