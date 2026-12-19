@@ -189,9 +189,11 @@ void PromptPanel::onItemChanged(QTreeWidgetItem *item, int column)
 	if (m_updatingTree)
 		return;
 	
+	updateEnabledAppearance();
+
 	// checkbox or label change -> if root is currently shown, refresh composition
 	if (isRoot(m_currentNode)) {
-		refreshComposedView();
+		refreshComposedView();		
 		emit textChanged();
 	}
 	else { //if (item == m_currentNode) {
@@ -496,6 +498,7 @@ void PromptPanel::fromJson(const QJsonObject &obj)
 		selectNode(m_root);
 	}
 	m_updatingTree = false;
+	updateEnabledAppearance();
 	emit textChanged();
 }
 
@@ -600,4 +603,19 @@ void PromptPanel::updateMoveActions()
 	m_actMoveDown->setEnabled(canDown);
 	m_actMoveRight->setEnabled(canRight);
 	m_actMoveLeft->setEnabled(canLeft);
+}
+
+void PromptPanel::updateEnabledAppearance()
+{
+	std::function<void(QTreeWidgetItem*, bool)> walk =
+		[&](QTreeWidgetItem *item, bool ancestorChecked) {
+		const bool effective = ancestorChecked
+			&& item->checkState(0) == Qt::Checked;
+		item->setForeground(0, effective ? QBrush(Qt::black)
+			: QBrush(Qt::darkGray));
+		for (int i = 0; i < item->childCount(); ++i)
+			walk(item->child(i), effective);
+	};
+	for (int i = 0; i < m_root->childCount(); ++i)
+		walk(m_root->child(i), true);
 }

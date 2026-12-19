@@ -53,7 +53,7 @@ private:
 	void updateToolbarState();
 	QTreeWidgetItem *findInsertionTarget(QTreeWidgetItem *node) const;
 	void updateMoveActions();
-	
+	void updateEnabledAppearance();
 private:
 	static QJsonObject nodeToJson(QTreeWidgetItem *item);
 	static QTreeWidgetItem *nodeFromJson(QTreeWidgetItem *parent,
