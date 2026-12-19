@@ -54,3 +54,4 @@ release
 *.bak
 *.lnk
 /profiles.json
+/metatest/*.user

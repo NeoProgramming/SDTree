@@ -40,6 +40,20 @@ PromptPanel::PromptPanel(const QString &title, QWidget *parent)
 	m_actDel = m_toolbar->addAction(QIcon(":/icons/res/remove.png"), "Remove node");
 	connect(m_actDel, &QAction::triggered, this, &PromptPanel::removeCurrentNode);
 
+	m_actMoveUp = m_toolbar->addAction(QIcon(":/icons/res/move-up.png"), "Up");
+	connect(m_actMoveUp, &QAction::triggered, this, &PromptPanel::moveNodeUp);
+
+	m_actMoveDown = m_toolbar->addAction(QIcon(":/icons/res/move-down.png"), "Down");
+	connect(m_actMoveDown, &QAction::triggered, this, &PromptPanel::moveNodeDown);
+
+	m_actMoveLeft = m_toolbar->addAction(QIcon(":/icons/res/move-left.png"), "Left");
+	connect(m_actMoveLeft, &QAction::triggered, this, &PromptPanel::moveNodeLeft);
+
+	m_actMoveRight = m_toolbar->addAction(QIcon(":/icons/res/move-right.png"), "Right");
+	connect(m_actMoveRight, &QAction::triggered, this, &PromptPanel::moveNodeRight);
+
+	
+
 	// --- tree ---
 	m_tree = new QTreeWidget(this);
 	m_tree->setHeaderLabel(title);
@@ -281,6 +295,7 @@ void PromptPanel::updateToolbarState()
 	m_actPaste->setEnabled(!rootSelected);
 	m_actAdd->setEnabled(true);                 // add works for both root and leaves
 	m_actDel->setEnabled(!rootSelected && m_currentNode->parent() != nullptr);
+	updateMoveActions();
 }
 
 void PromptPanel::insertFromClipboard()
@@ -482,4 +497,107 @@ void PromptPanel::fromJson(const QJsonObject &obj)
 	}
 	m_updatingTree = false;
 	emit textChanged();
+}
+
+void PromptPanel::moveNodeUp()
+{
+	if (!m_currentNode || isRoot(m_currentNode))
+		return;
+	QTreeWidgetItem *parent = m_currentNode->parent();
+	if (!parent)
+		return;
+	const int idx = parent->indexOfChild(m_currentNode);
+	if (idx <= 0)
+		return;
+
+	// take and reinsert one position earlier
+	QTreeWidgetItem *item = parent->takeChild(idx);
+	parent->insertChild(idx - 1, item);
+	m_tree->setCurrentItem(item);
+	selectNode(item);
+	emit textChanged();
+	updateMoveActions();
+}
+
+void PromptPanel::moveNodeDown()
+{
+	if (!m_currentNode || isRoot(m_currentNode))
+		return;
+	QTreeWidgetItem *parent = m_currentNode->parent();
+	if (!parent)
+		return;
+	const int idx = parent->indexOfChild(m_currentNode);
+	if (idx < 0 || idx >= parent->childCount() - 1)
+		return;
+
+	QTreeWidgetItem *item = parent->takeChild(idx);
+	parent->insertChild(idx + 1, item);
+	m_tree->setCurrentItem(item);
+	selectNode(item);
+	emit textChanged();
+	updateMoveActions();
+}
+
+void PromptPanel::moveNodeRight()
+{
+	if (!m_currentNode || isRoot(m_currentNode))
+		return;
+	QTreeWidgetItem *parent = m_currentNode->parent();
+	if (!parent)
+		return;
+	const int idx = parent->indexOfChild(m_currentNode);
+	if (idx <= 0)
+		return;   // no previous sibling
+
+	QTreeWidgetItem *prev = parent->child(idx - 1);
+	QTreeWidgetItem *item = parent->takeChild(idx);
+	prev->addChild(item);
+	prev->setExpanded(true);
+
+	m_tree->setCurrentItem(item);
+	selectNode(item);
+	emit textChanged();
+	updateMoveActions();
+}
+
+void PromptPanel::moveNodeLeft()
+{
+	if (!m_currentNode || isRoot(m_currentNode))
+		return;
+	QTreeWidgetItem *parent = m_currentNode->parent();
+	if (!parent || isRoot(parent))
+		return;   // parent is the root: cannot move further out
+
+	QTreeWidgetItem *grand = parent->parent();
+	if (!grand)
+		return;
+	const int parentIdx = grand->indexOfChild(parent);
+	QTreeWidgetItem *item = parent->takeChild(
+		parent->indexOfChild(m_currentNode));
+	grand->insertChild(parentIdx + 1, item);
+
+	m_tree->setCurrentItem(item);
+	selectNode(item);
+	emit textChanged();
+	updateMoveActions();
+}
+
+void PromptPanel::updateMoveActions()
+{
+	const bool isLeaf = m_currentNode && !isRoot(m_currentNode);
+	QTreeWidgetItem *parent = isLeaf ? m_currentNode->parent() : nullptr;
+
+	bool canUp = false, canDown = false, canRight = false, canLeft = false;
+	if (isLeaf && parent) {
+		const int idx = parent->indexOfChild(m_currentNode);
+		canUp = idx > 0;
+		canDown = idx < parent->childCount() - 1;
+		canRight = idx > 0;
+		canLeft = parent != m_root;
+	}
+
+	m_actMoveUp->setEnabled(canUp);
+	m_actMoveDown->setEnabled(canDown);
+	m_actMoveRight->setEnabled(canRight);
+	m_actMoveLeft->setEnabled(canLeft);
 }

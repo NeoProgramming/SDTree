@@ -4,5 +4,9 @@
 		<file>res/ins-next.png</file> 
 		<file>res/paste.png</file> 
 		<file>res/remove.png</file> 
+		<file>res/move-up.png</file> 
+		<file>res/move-down.png</file> 
+		<file>res/move-right.png</file> 
+		<file>res/move-left.png</file> 
     </qresource>
 </RCC>

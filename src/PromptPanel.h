@@ -27,6 +27,10 @@ public slots:
 	void addChildNode();       // explicit: child at the beginning of current node's children
     void removeCurrentNode();
 	void onViewTextChanged();
+	void moveNodeUp();
+	void moveNodeDown();
+	void moveNodeRight();
+	void moveNodeLeft();
 signals:
     void textChanged();
 	void nodeRenamed();          // emitted when a node's name changes via UI
@@ -48,7 +52,8 @@ private:
 	void refreshEditableView();
 	void updateToolbarState();
 	QTreeWidgetItem *findInsertionTarget(QTreeWidgetItem *node) const;
-
+	void updateMoveActions();
+	
 private:
 	static QJsonObject nodeToJson(QTreeWidgetItem *item);
 	static QTreeWidgetItem *nodeFromJson(QTreeWidgetItem *parent,
@@ -66,6 +71,10 @@ private:
 	QAction *m_actAdd = nullptr;
 	QAction *m_actAddCh = nullptr;
 	QAction *m_actDel = nullptr;
+	QAction *m_actMoveUp = nullptr;
+	QAction *m_actMoveDown = nullptr;
+	QAction *m_actMoveRight = nullptr;
+	QAction *m_actMoveLeft = nullptr;
 	bool m_updatingView = false;   // guard against feedback loops
 	bool m_updatingTree = false;   // guards programmatic tree updates
 };
